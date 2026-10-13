@@ -21,4 +21,9 @@ public class RedisConstants {
     public static final String USER_SIGN_KEY = "sign:";
     public static final String SHOP_TYPE_KEY = "cache:shopType:";
     public static final String UV_KEY = "uv:";
+
+    // 邮箱验证码发送频率限制：滑动窗口时间记录 + 一级/二级封禁
+    public static final String SENDCODE_SENDTIME_KEY = "sms:sendtime:";
+    public static final String ONE_LEVEL_LIMIT_KEY = "limit:onelevel:";
+    public static final String TWO_LEVEL_LIMIT_KEY = "limit:twolevel:";
 }
