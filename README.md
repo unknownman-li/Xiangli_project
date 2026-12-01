@@ -1,11 +1,11 @@
-# 黑马点评 HMDP
+# 巷里（Xiangli）
 
-基于《黑马程序员 · Redis 实战》黑马点评课程的完整实现，并在课程功能之上移植了社区改进版 [haopengmai/dianping](https://github.com/haopengmai/dianping) 的 4 项优化：**登录滑动窗口限流、秒杀令牌桶限流、RabbitMQ 异步下单、邮箱验证码登录**。
+巷里是一个面向本地生活场景的探店与优惠服务平台（后端）。围绕「发现身边的好店」这一核心场景，提供商铺信息与分类浏览、探店内容与评论互动、好友关系与信息流、优惠券秒杀等能力，并针对高并发、缓存一致性、登录安全等工程问题做了系统性设计。
 
 ## 功能特性
 
 **商户**
-- 商铺查询，缓存穿透（空值缓存）/ 击穿（互斥锁、逻辑过期两种方案）/ 雪崩防护，统一封装在 `CacheClient`
+- 商铺查询与分类浏览，缓存穿透（空值缓存）/ 击穿（互斥锁、逻辑过期两种方案）/ 雪崩防护，统一封装在 `CacheClient`
 - 店铺类型缓存（Redis ZSet，按排序字段存储）
 
 **优惠券秒杀**
@@ -19,14 +19,39 @@
 - Redis Hash 登录态 + 双拦截器（登录校验 / 刷新 token 有效期）
 - 签到（BitMap）、连续签到统计、UV 统计（HyperLogLog）
 
-**博客与社交**
-- 探店博客发布，点赞（ZSet Top 排行），滚动分页 Feed 流（关注 / 热门）
+**内容社区**
+- 探店内容发布，点赞（ZSet Top 排行），滚动分页信息流（关注 / 热门）
 - 好友关注、共同关注、关注流
-- 博客评论与回复
+- 评论与回复
 
 **附近与上传**
 - 附近商铺查询（GEO 实现，注意：`GEOSEARCH` 需要 Redis 6.2+）
-- 博客图片上传
+- 图片上传
+
+## 技术架构
+
+```
+Nginx（前端静态页）
+        │
+        ▼
+Spring Boot :8081 ───► MySQL（业务数据）
+   │      │
+   │      └───► Redis（缓存 / 登录态 / 计数 / GEO）
+   │
+   └───► RabbitMQ（秒杀异步下单）
+```
+
+## 关键技术设计
+
+**缓存体系**：三套方案按数据特征选型——空值缓存解决穿透；互斥锁与逻辑过期分别解决击穿（强一致 vs 高可用）；TTL 随机化避免雪崩。统一由 `CacheClient` 提供，业务侧只传 key 前缀、ID、类型和失效策略。
+
+**秒杀链路**：Guava 令牌桶挡在入口削峰 → Lua 脚本原子完成"库存校验 + 一人一单 + 减库存" → 发送 MQ 消息立即返回订单号（响应约 26ms）→ 消费者在事务内二次校验一人一单、CAS 扣减数据库库存后落库。同步链路只做资格判定，真正的写入异步化，避免超卖。
+
+**登录与安全**：邮箱验证码 + 滑动窗口限流（Redis ZSet 记录发送时间戳），叠加一级（5 分钟）/ 二级（20 分钟）封禁；登录态存 Redis Hash，双拦截器分离"登录校验"和"token 续期"职责；验证码用后即删。
+
+**信息流**：关注流采用推模式写入粉丝收件箱（ZSet 按时间戳排序），按 score 滚动分页，避免深度分页问题。
+
+**统计**：签到用 BitMap 按用户-月份存储，连续签到通过位运算回溯；UV 用 HyperLogLog 去重统计，内存占用恒定。
 
 ## 技术栈
 
@@ -68,8 +93,6 @@ mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS hmdp DEFAULT CHARSET utf8mb4"
 mysql -uroot -p hmdp < hm-dianping/src/main/resources/db/hmdp.sql
 ```
 
-> `tb_user.phone` 已扩为 `varchar(100)`，以兼容邮箱作为登录账号（手机号最长 11 位，邮箱可能更长）。
-
 ### 2. 启动中间件
 
 确保本机 Redis（默认 `127.0.0.1:6379`）、RabbitMQ（默认 `127.0.0.1:5672`）和 MySQL（默认 `127.0.0.1:3306`）已启动。
@@ -99,15 +122,15 @@ mvn spring-boot:run
 
 服务地址：`http://localhost:8081`
 
-### 5. 前端页面（可选）
+### 5. 前端
 
-课程配套前端是独立的 nginx 静态页面，不在本仓库内。部署时将 nginx 的 html 目录指向本服务即可；图片上传目录由 `SystemConstants.IMAGE_UPLOAD_DIR` 指定，需与 nginx 静态资源目录保持一致。
+前端为独立静态页面，当前正在进行界面重构，本仓库暂只包含后端服务。上线时由 Nginx 托管静态资源并反向代理到本服务；图片上传目录由 `SystemConstants.IMAGE_UPLOAD_DIR` 指定，需与 Nginx 静态资源目录保持一致。
 
 ## 主要接口
 
 | 模块 | 接口 | 说明 |
 | --- | --- | --- |
-| 用户 | `POST /user/code` | 发送邮箱/手机验证码（含滑动窗口限流） |
+| 用户 | `POST /user/code` | 发送邮箱验证码（含滑动窗口限流） |
 | | `POST /user/login` | 验证码登录，返回 token |
 | | `POST /user/logout` | 退出登录 |
 | | `GET /user/me` | 当前登录用户 |
@@ -116,11 +139,11 @@ mvn spring-boot:run
 | 商铺 | `GET /shop/{id}`、`GET /shop/of/type`、`GET /shop/of/name` | 商铺查询（缓存） |
 | | `GET /shop-type/list` | 店铺类型列表（ZSet 缓存） |
 | 秒杀 | `POST /voucher-order/seckill/{id}` | 秒杀下单（令牌桶 + Lua + MQ） |
-| 博客 | `POST /blog`、`GET /blog/{id}`、`PUT /blog/like/{id}` | 发布 / 详情 / 点赞 |
+| 内容 | `POST /blog`、`GET /blog/{id}`、`PUT /blog/like/{id}` | 发布 / 详情 / 点赞 |
 | | `GET /blog/of/follow`、`GET /blog/hot` | 关注流 / 热门 |
 | 评论 | `POST /blog-comments`、`GET /blog-comments/{blogId}` | 发表评论（支持回复） |
 | 关注 | `PUT /follow/{id}/{isFollow}`、`GET /follow/common/{id}` | 关注 / 共同关注 |
-| 上传 | `POST /upload/blog` | 博客图片上传 |
+| 上传 | `POST /upload/blog` | 图片上传 |
 
 ## 项目结构
 
@@ -141,18 +164,14 @@ hm-dianping/
         └── db/hmdp.sql         # 建表与初始化数据
 ```
 
-## 与课程原版的差异
+## 路线图
 
-| 优化 | 实现 |
-| --- | --- |
-| 登录限流 | Redis ZSet 滑动窗口，替代"60 秒内 1 次"的简单限制，增加一/二级封禁 |
-| 秒杀异步 | RabbitMQ TopicExchange 替代 Redis Stream + 消费者组 + pending-list 补偿 |
-| 秒杀限流 | Guava RateLimiter 令牌桶（10 QPS）挡在业务入口 |
-| 登录方式 | SMTP 邮箱验证码，兼容手机号字段 |
+- [x] 后端核心功能与性能优化（缓存体系 / 秒杀 / 限流 / 异步下单）
+- [ ] 前端界面重构
+- [ ] 服务器部署上线
 
-## 致谢
+## 说明
 
-- 课程：[黑马程序员 Redis 实战](https://www.bilibili.com/video/BV1cr4y1671t)
-- 优化参考：[haopengmai/dianping](https://github.com/haopengmai/dianping)
-
-> 安全提示：本仓库不包含任何邮箱授权码 / 密码凭据，请勿将凭据提交到公开仓库。
+- 附近商铺等 GEO 接口需要 Redis 6.2+，低版本会因不支持 `GEOSEARCH` 而不可用。
+- `tb_user.phone` 为 `varchar(100)`，账号兼容邮箱与手机号两种形式。
+- 本仓库不包含任何邮箱授权码 / 密码凭据，请勿将凭据提交到公开仓库。
