@@ -46,6 +46,11 @@ xiangli:
     # 图片存储目录：相对路径相对于启动工作目录（即在 xiangli 下启动就是 xiangli/upload/imgs）
     # 对外访问路径为 /imgs/**，由 MvcConfig 的 addResourceHandlers 映射
     dir: ./upload/imgs
+  sms:
+    # 手机号登录未接真实短信网关，验证码只打印到日志（模拟通道）。
+    # expose-code=true 时会把验证码放在接口响应里返回，方便本地/演示环境自测。
+    # ⚠️ 生产环境必须改成 false，否则知道手机号就能直接登录。
+    expose-code: true
 logging:
   level:
     com.xiangli: debug

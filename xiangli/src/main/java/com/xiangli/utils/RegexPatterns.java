@@ -5,9 +5,11 @@ package com.xiangli.utils;
  */
 public abstract class RegexPatterns {
     /**
-     * 手机号正则
+     * 手机号正则：1 开头、第二位 3-9、共 11 位。
+     * 原版是 2018 年的号段白名单（且 [0-3,5-9] 里混进了逗号），
+     * 会漏掉 16x/19x 等新号段，这里改为覆盖全部在用号段。
      */
-    public static final String PHONE_REGEX = "^1([38][0-9]|4[579]|5[0-3,5-9]|6[6]|7[0135678]|9[89])\\d{8}$";
+    public static final String PHONE_REGEX = "^1[3-9]\\d{9}$";
     /**
      * 邮箱正则
      */

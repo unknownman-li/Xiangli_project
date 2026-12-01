@@ -26,8 +26,8 @@ export const useUserStore = defineStore('user', () => {
     return profile.value
   }
 
-  async function login(email: string, code: string) {
-    const res = await userApi.login(email, code)
+  async function login(account: string, code: string) {
+    const res = await userApi.login(account, code)
     token.value = res.data
     saveToken(res.data)
     await fetchMe(true)

@@ -77,14 +77,14 @@ web/
 | `/feed` | 关注流（游标分页） | `GET /blog/of/follow` |
 | `/user` | 个人中心：签到、UV、我的笔记 | `GET /user/me`、`POST /user/sign`、`GET /user/sign/count`、`GET /user/uv`、`GET /blog/of/me` |
 | `/user/:id` | 他人主页：关注、共同关注 | `GET /user/{id}`、`GET /follow/or/not/{id}`、`PUT /follow/{id}/{isFollow}`、`GET /follow/common/{id}` |
-| `/login` | 邮箱验证码登录 | `POST /user/code?phone=`、`POST /user/login` |
+| `/login` | 验证码登录（邮箱 / 手机号切换） | `POST /user/code?phone=`、`POST /user/login` |
 
 ## 几个和后端强相关的约定
 
 1. **统一响应体**：`{ success, errorMsg, data, total }`。`success=false` 时拦截器直接 Toast 并 reject。
 2. **登录态**：token 存 `localStorage.xiangli_token`，请求头字段是 `authorization`（小写，后端就是这么取的）。后端每次请求会自动续期，前端不需要刷新逻辑。
 3. **401 不是 JSON**：`LoginIntercepter` 直接 `response.setStatus(401)` 返回空体，所以拦截器必须按状态码判断，不能读 `data.success`。
-4. **登录参数在 query 上**：`POST /user/code?phone=邮箱`，且字段名叫 `phone`，实际传邮箱。
+4. **登录参数在 query 上**：`POST /user/code?phone=账号`，字段名叫 `phone`，实际传邮箱或手机号都可以。邮箱走 SMTP 真实发信；手机号走模拟短信通道，后端会把验证码放在 `data` 里返回，前端自动填入并提示（生产环境关掉 `xiangli.sms.expose-code` 后 `data` 为空）。
 5. **分页没有 total**：`/shop/**` 每页 5 条、`/blog/**` 每页 10 条，用「本页是否满页」判断到底。
 6. **关注流是游标分页**：首次 `lastId = Date.now()`、`offset = 0`；下一页取返回的 `minTime` / `offset`；后端每页固定 2 条。
 7. **图片路径**：后端返回 `/blogs/3/a/uuid.png` 或 `/types/ms.png`，前端统一拼成 `/imgs` + 路径；远程 URL（如大众点评图床）原样透传。

@@ -54,8 +54,9 @@ export const blogApi = {
 
 export const userApi = {
   // 注意：后端是 @RequestParam("phone")，这里要拼在 query 上，且传的是邮箱
-  sendCode: (email: string) => post<void>(`/user/code?phone=${encodeURIComponent(email)}`),
-  login: (phone: string, code: string) => post<string>('/user/login', { phone, code }),
+  // 账号字段叫 phone，实际兼容邮箱与手机号；手机号走模拟短信通道时会把验证码带回
+  sendCode: (account: string) => post<string | void>(`/user/code?phone=${encodeURIComponent(account)}`),
+  login: (account: string, code: string) => post<string>('/user/login', { phone: account, code }),
   me: () => get<UserDTO>('/user/me'),
   logout: () => post<void>('/user/logout'),
   info: (id: number | string) => get<UserInfo>(`/user/info/${id}`),

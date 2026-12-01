@@ -4,6 +4,7 @@ import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.bean.copier.CopyOptions;
 import cn.hutool.core.util.RandomUtil;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.xiangli.config.SmsProperties;
 import com.xiangli.dto.LoginFormDTO;
 import com.xiangli.dto.Result;
 import com.xiangli.dto.UserDTO;
@@ -12,6 +13,7 @@ import com.xiangli.mapper.UserMapper;
 import com.xiangli.service.IUserService;
 import com.xiangli.utils.MailUtils;
 import com.xiangli.utils.RegexUtils;
+import com.xiangli.utils.SmsSender;
 import com.xiangli.utils.UserHolder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.BitFieldSubCommands;
@@ -46,21 +48,27 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     private StringRedisTemplate stringRedisTemplate;
     @Resource
     private MailUtils mailUtils;
+    @Resource
+    private SmsSender smsSender;
+    @Resource
+    private SmsProperties smsProperties;
 
     @Override
-    public Result sendCode(String phone, HttpSession session) {
-        //0.校验邮箱格式（前端把邮箱放在phone字段传过来）
-        if (RegexUtils.isEmailInvalid(phone)) {
-            return Result.fail("邮箱格式不正确！！");
+    public Result sendCode(String account, HttpSession session) {
+        //0.邮箱和手机号都支持，先判断输入属于哪一种
+        boolean isEmail = !RegexUtils.isEmailInvalid(account);
+        boolean isPhone = !RegexUtils.isPhoneInvalid(account);
+        if (!isEmail && !isPhone) {
+            return Result.fail("请输入正确的邮箱或手机号");
         }
         //1.判断是否在一级限制条件内（5分钟内连发5次的封禁）
-        Boolean oneLevelLimit = stringRedisTemplate.opsForSet().isMember(ONE_LEVEL_LIMIT_KEY + phone, "1");
+        Boolean oneLevelLimit = stringRedisTemplate.opsForSet().isMember(ONE_LEVEL_LIMIT_KEY + account, "1");
         if (Boolean.TRUE.equals(oneLevelLimit)) {
             //在一级限制内，不能发送验证码
             return Result.fail("您需要等5分钟后再请求");
         }
         //2.判断是否在二级限制条件内（20分钟封禁）
-        Boolean twoLevelLimit = stringRedisTemplate.opsForSet().isMember(TWO_LEVEL_LIMIT_KEY + phone, "1");
+        Boolean twoLevelLimit = stringRedisTemplate.opsForSet().isMember(TWO_LEVEL_LIMIT_KEY + account, "1");
         if (Boolean.TRUE.equals(twoLevelLimit)) {
             //在二级限制内，不能发送验证码
             return Result.fail("您需要等20分钟后再请求");
@@ -68,66 +76,74 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         long now = System.currentTimeMillis();
         //3.检查过去1分钟内发送验证码的次数（ZSet滑动窗口：score为发送时间戳）
         long oneMinuteAgo = now - 60 * 1000;
-        Long countOneMinute = stringRedisTemplate.opsForZSet().count(SENDCODE_SENDTIME_KEY + phone, oneMinuteAgo, now);
+        Long countOneMinute = stringRedisTemplate.opsForZSet().count(SENDCODE_SENDTIME_KEY + account, oneMinuteAgo, now);
         if (countOneMinute != null && countOneMinute >= 1) {
             //过去1分钟内已经发送过1次，不能再发送
             return Result.fail("距离上次发送时间不足1分钟，请1分钟后重试");
         }
         //4.检查过去5分钟内发送验证码的次数
         long fiveMinutesAgo = now - 5 * 60 * 1000;
-        Long countFiveMinute = stringRedisTemplate.opsForZSet().count(SENDCODE_SENDTIME_KEY + phone, fiveMinutesAgo, now);
+        Long countFiveMinute = stringRedisTemplate.opsForZSet().count(SENDCODE_SENDTIME_KEY + account, fiveMinutesAgo, now);
         long count5 = countFiveMinute == null ? 0 : countFiveMinute;
         if (count5 % 3 == 2 && count5 > 5) {
             //5分钟内发满8、11、14...次，进入二级限制（20分钟）
-            stringRedisTemplate.opsForSet().add(TWO_LEVEL_LIMIT_KEY + phone, "1");
-            stringRedisTemplate.expire(TWO_LEVEL_LIMIT_KEY + phone, 20, TimeUnit.MINUTES);
+            stringRedisTemplate.opsForSet().add(TWO_LEVEL_LIMIT_KEY + account, "1");
+            stringRedisTemplate.expire(TWO_LEVEL_LIMIT_KEY + account, 20, TimeUnit.MINUTES);
             return Result.fail("接下来如需再发送，请等20分钟后再请求");
         } else if (count5 == 5) {
             //5分钟内已经发送了5次，进入一级限制（5分钟）
-            stringRedisTemplate.opsForSet().add(ONE_LEVEL_LIMIT_KEY + phone, "1");
-            stringRedisTemplate.expire(ONE_LEVEL_LIMIT_KEY + phone, 5, TimeUnit.MINUTES);
+            stringRedisTemplate.opsForSet().add(ONE_LEVEL_LIMIT_KEY + account, "1");
+            stringRedisTemplate.expire(ONE_LEVEL_LIMIT_KEY + account, 5, TimeUnit.MINUTES);
             return Result.fail("5分钟内已经发送了5次，接下来如需再发送请等待5分钟后重试");
         }
         //5.生成验证码（5位字母数字，剔除易混淆字符）
         String code = MailUtils.achieveCode();
         //6.保存验证码到redis
-        stringRedisTemplate.opsForValue().set(LOGIN_CODE_KEY + phone, code, LOGIN_CODE_TTL, TimeUnit.MINUTES);
-        log.debug("发送登录验证码：{}", code);
-        try {
-            //7.发送验证码邮件
-            mailUtils.sendtoMail(phone, code);
-        } catch (MessagingException e) {
-            log.error("验证码邮件发送失败", e);
-            return Result.fail("验证码发送失败，请稍后重试");
+        stringRedisTemplate.opsForValue().set(LOGIN_CODE_KEY + account, code, LOGIN_CODE_TTL, TimeUnit.MINUTES);
+        log.debug("生成登录验证码：{} -> {}", account, code);
+        //7.按通道发送：邮箱走 SMTP，手机号走短信（当前未接真实网关，为模拟通道）
+        if (isEmail) {
+            try {
+                mailUtils.sendtoMail(account, code);
+            } catch (MessagingException e) {
+                log.error("验证码邮件发送失败", e);
+                return Result.fail("验证码发送失败，请稍后重试");
+            }
+        } else {
+            smsSender.send(account, code);
         }
         //8.记录本次发送时间（ZSet滑动窗口统计用）
-        stringRedisTemplate.opsForZSet().add(SENDCODE_SENDTIME_KEY + phone, String.valueOf(now), now);
+        stringRedisTemplate.opsForZSet().add(SENDCODE_SENDTIME_KEY + account, String.valueOf(now), now);
         //9.发送记录保留1天即可（最长的限制窗口为20分钟）
-        stringRedisTemplate.expire(SENDCODE_SENDTIME_KEY + phone, 1, TimeUnit.DAYS);
+        stringRedisTemplate.expire(SENDCODE_SENDTIME_KEY + account, 1, TimeUnit.DAYS);
+        //10.模拟短信通道下把验证码带回，便于自测；生产环境把 xiangli.sms.expose-code 置为 false
+        if (!isEmail && smsProperties.isExposeCode()) {
+            return Result.ok(code);
+        }
         return Result.ok();
     }
 
     @Override
     public Result login(LoginFormDTO loginForm, HttpSession session) {
-        //1.校验邮箱（前端把邮箱放在phone字段传过来）
-        String phone = loginForm.getPhone();
-        if(RegexUtils.isEmailInvalid(phone)){
-           //2.如果不符合，返回错误信息
-            return Result.fail("邮箱格式不正确！！");
+        //1.账号字段（DTO 里叫 phone，实际兼容邮箱与手机号）
+        String account = loginForm.getPhone();
+        if (RegexUtils.isEmailInvalid(account) && RegexUtils.isPhoneInvalid(account)) {
+            //2.既不是邮箱也不是手机号
+            return Result.fail("请输入正确的邮箱或手机号");
         }
         //3.从redis获取验证码并校验验证码
-        String cachecode= stringRedisTemplate.opsForValue().get(LOGIN_CODE_KEY+phone);
+        String cachecode= stringRedisTemplate.opsForValue().get(LOGIN_CODE_KEY+account);
         String code = loginForm.getCode();
         if(cachecode==null||!cachecode.toString().equals(code)){
           //不一致报错
             return Result.fail("验证码错误");
         }
         //4.一致 根据手机号查询用户
-         User user =query().eq("phone",phone).one();
+         User user =query().eq("phone",account).one();
         //5.判断用户是否存在
         if(user==null){
             //6.不存在，创建新用户并保存
-            user =createUserWithPhone(phone);
+            user =createUserWithPhone(account);
         }
         //7.保存用户信息到session
             //7.1 随机生成token。作为登录令牌
@@ -144,7 +160,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             //7.4 设置token有效期
         stringRedisTemplate.expire(tokenKey,LOGIN_USER_TTL,TimeUnit.MINUTES);
             //7.5 登录成功，删除验证码（一次性使用，防止复用）
-        stringRedisTemplate.delete(LOGIN_CODE_KEY+phone);
+        stringRedisTemplate.delete(LOGIN_CODE_KEY+account);
 
 
         //8.返回token
