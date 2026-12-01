@@ -11,9 +11,11 @@ import com.xiangli.dto.LoginFormDTO;
 import com.xiangli.dto.Result;
 import com.xiangli.dto.UserDTO;
 import com.xiangli.dto.UserProfileDTO;
+import com.xiangli.entity.Blog;
 import com.xiangli.entity.Follow;
 import com.xiangli.entity.User;
 import com.xiangli.entity.UserInfo;
+import com.xiangli.mapper.BlogMapper;
 import com.xiangli.mapper.FollowMapper;
 import com.xiangli.mapper.UserMapper;
 import com.xiangli.service.IUserInfoService;
@@ -64,6 +66,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     private IUserInfoService userInfoService;
     @Resource
     private FollowMapper followMapper;
+    @Resource
+    private BlogMapper blogMapper;
 
     @Override
     public Result sendCode(String account, HttpSession session) {
@@ -320,6 +324,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
                 new QueryWrapper<Follow>().eq("user_id", userId)));
         info.setFans(followMapper.selectCount(
                 new QueryWrapper<Follow>().eq("follow_user_id", userId)));
+
+        // 笔记数与总获赞同理，按 tb_blog 现算，避免再加两个会漂移的冗余列
+        List<Map<String, Object>> rows = blogMapper.selectMaps(
+                new QueryWrapper<Blog>()
+                        .select("COUNT(*) AS blog_count", "IFNULL(SUM(liked), 0) AS liked_count")
+                        .eq("user_id", userId));
+        Map<String, Object> row = rows.isEmpty() ? null : rows.get(0);
+        info.setBlogCount(row == null ? 0 : ((Number) row.get("blog_count")).intValue());
+        info.setLikedCount(row == null ? 0 : ((Number) row.get("liked_count")).intValue());
         return info;
     }
 }

@@ -75,9 +75,10 @@ web/
 | `/blog/:id` | 笔记详情：点赞、评论、回复 | `GET /blog/{id}`、`PUT /blog/like/{id}`、`GET /blog-comments/{blogId}`、`POST /blog-comments` |
 | `/blog/edit` | 发布笔记：标题、正文、图片、关联店铺 | `POST /upload/blog`、`POST /blog`、`GET /shop/of/name` |
 | `/feed` | 关注流（游标分页） | `GET /blog/of/follow` |
-| `/user` | 个人中心：签到、UV、我的笔记 | `GET /user/me`、`POST /user/sign`、`GET /user/sign/count`、`GET /user/uv`、`GET /blog/of/me` |
+| `/user` | 个人中心：签到、我的笔记 | `GET /user/me`、`POST /user/sign`、`GET /user/sign/count`、`GET /user/info/{id}`、`GET /blog/of/me` |
 | `/user/edit` | 编辑资料：头像、昵称、城市、简介 | `POST /upload/avatar`、`PUT /user/profile`、`GET /user/info/{id}` |
-| `/user/:id` | 他人主页：关注、共同关注 | `GET /user/{id}`、`GET /follow/or/not/{id}`、`PUT /follow/{id}/{isFollow}`、`GET /follow/common/{id}` |
+| `/user/:id` | 他人主页：关注、共同关注、笔记 | `GET /user/{id}`、`GET /user/info/{id}`、`GET /follow/or/not/{id}`、`PUT /follow/{id}/{isFollow}`、`GET /follow/common/{id}` |
+| `/user/:id/follows` | 关注 / 粉丝列表（`?tab=fans`） | `GET /follow/list/{id}?type=followee\|fans&current=` |
 | `/login` | 验证码登录（邮箱 / 手机号切换） | `POST /user/code?phone=`、`POST /user/login` |
 
 ## 几个和后端强相关的约定
@@ -91,7 +92,8 @@ web/
 7. **图片路径**：后端返回 `/blogs/3/a/uuid.png` 或 `/types/ms.png`，前端统一拼成 `/imgs` + 路径；远程 URL（如大众点评图床）原样透传。
 8. **数值格式**：`score` 是乘 10 的整数（45 → 4.5 分）；`distance` 只有带经纬度查询时才有，单位米。
 9. **上传需要登录**：`/upload/blog` 与 `/upload/avatar` 都不再匿名开放，必须带 `authorization`，否则返回 401。
-10. **头像与笔记图同一套路径规则**：`icon` 存的是 `/avatars/x/y/uuid.png`，和笔记图一样交给 `imgUrl()` 拼 `/imgs` 前缀，不需要额外处理。
+10. **头像与笔记图同一套路径规则**：`icon` 存的是 `/avatars/x/y/uuid.png`（或种子头像 `/imgs/icons/user1.jpg`），和笔记图一样交给 `imgUrl()` 拼 `/imgs` 前缀，不需要额外处理。
+11. **关注 / 粉丝列表**：`GET /follow/list/{id}?type=followee|fans&current=`，每页 10 条、按关注时间倒序，同样没有 `total`。后端用 `listByIds` 取用户信息（不保证顺序），返回前已按关注时间重排并过滤掉已注销用户。
 
 ## 构建与部署
 
@@ -102,7 +104,7 @@ npm run preview      # 本地起生产构建（含 PWA），已配好 /api 与 /
 
 完整的服务器部署步骤（后端 systemd、Nginx、权限、自检命令）见 [`deploy/README.md`](./deploy/README.md)，配置文件在同目录：
 
-- `deploy/nginx.conf`：history 回退、`/assets` 长缓存、`sw.js` 不缓存、`/api` 反代、`/imgs` alias
+- `deploy/nginx.conf`：history 回退、`/assets` 长缓存、`sw.js` 不缓存、`/api` 反代、`/imgs` 优先磁盘再回落后端
 - `deploy/xiangli.service`：后端以 `www-data` 运行，工作目录必须是 `xiangli` 模块目录
 
 ## PWA
@@ -116,7 +118,7 @@ npm run preview      # 本地起生产构建（含 PWA），已配好 /api 与 /
 
 ## 静态资源
 
-分类图标（`/types/*.png`）和笔记封面（`/imgs/blogs/**`）都随代码分发，放在后端 `xiangli/src/main/resources/static/imgs/`，通过 `/imgs/**` 暴露。后端 `MvcConfig` 为这个路径配了两个 location：
+分类图标（`/types/*.png`）、笔记封面（`/imgs/blogs/**`）和种子用户头像（`/imgs/icons/*.jpg`）都随代码分发，放在后端 `xiangli/src/main/resources/static/imgs/`，通过 `/imgs/**` 暴露。后端 `MvcConfig` 为这个路径配了两个 location：
 
 1. `xiangli.upload.dir`（运行时上传目录，优先）
 2. `classpath:/static/imgs/`（随 jar 分发的种子资源，兜底）
@@ -127,5 +129,6 @@ npm run preview      # 本地起生产构建（含 PWA），已配好 /api 与 /
 | --- | --- | --- |
 | 分类图标 | [Iconify](https://iconify.design) 的 Material Design Icons 集（`mdi:*`） | Apache 2.0 |
 | 笔记封面 | [Lorem Picsum](https://picsum.photos)（原图随旧 Nginx 目录丢失，用真实照片占位） | Unsplash License |
+| 用户头像 | 同上，`/imgs/icons/user{1,2,5,1019}.jpg`，240×240 | Unsplash License |
 
 图标渲染成品牌色 `#E4572E` 的 96×96 透明 PNG，前端按 26×26 显示。要换图形，改 `mdi` 图标名重新生成即可；要换品牌色，改 `--xl-primary` 后同步重渲染。

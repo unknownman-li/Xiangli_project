@@ -34,4 +34,16 @@ public class FollowController {
     public Result followCommons(@PathVariable("id") Long id){
         return  followService.followCommons(id);
     }
+
+    /**
+     * 关注列表 / 粉丝列表
+     *
+     * @param type followee（默认，TA 关注的人）或 fans（关注 TA 的人）
+     */
+    @GetMapping("/list/{id}")
+    public Result follows(@PathVariable("id") Long id,
+                          @RequestParam(value = "type", defaultValue = "followee") String type,
+                          @RequestParam(value = "current", defaultValue = "1") Integer current) {
+        return followService.follows(id, type, current);
+    }
 }

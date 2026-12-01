@@ -14,7 +14,6 @@ const store = useUserStore()
 
 const info = ref<UserInfo | null>(null)
 const signCount = ref(0)
-const uv = ref(0)
 const signing = ref(false)
 
 const blogs = ref<Blog[]>([])
@@ -107,13 +106,13 @@ async function sign() {
   }
 }
 
-async function loadUv() {
-  try {
-    const res = await userApi.uv()
-    uv.value = res.data ?? 0
-  } catch {
-    uv.value = 0
-  }
+function goFollows(type: 'followee' | 'fans') {
+  const id = store.profile?.id
+  if (!id) return
+  router.push({
+    path: `/user/${id}/follows`,
+    query: type === 'fans' ? { tab: 'fans' } : {},
+  })
 }
 
 async function logout() {
@@ -126,7 +125,6 @@ async function logout() {
   blogs.value = []
   info.value = null
   signCount.value = 0
-  uv.value = 0
   showToast('已退出')
 }
 
@@ -137,7 +135,7 @@ onMounted(async () => {
   }
   await store.fetchMe()
   ready.value = true
-  await Promise.all([loadInfo(), loadSign(), loadUv()])
+  await Promise.all([loadInfo(), loadSign()])
 })
 </script>
 
@@ -201,21 +199,21 @@ onMounted(async () => {
 
       <section class="section">
         <div class="stats card">
-          <div class="stat">
+          <button class="stat" type="button" @click="goFollows('followee')">
             <p class="num">{{ info?.followee ?? 0 }}</p>
             <p class="lab">关注</p>
-          </div>
-          <div class="stat">
+          </button>
+          <button class="stat" type="button" @click="goFollows('fans')">
             <p class="num">{{ info?.fans ?? 0 }}</p>
             <p class="lab">粉丝</p>
-          </div>
+          </button>
           <div class="stat">
-            <p class="num">{{ blogs.length }}</p>
+            <p class="num">{{ info?.blogCount ?? blogs.length }}</p>
             <p class="lab">笔记</p>
           </div>
           <div class="stat">
-            <p class="num">{{ uv }}</p>
-            <p class="lab">今日 UV</p>
+            <p class="num">{{ info?.likedCount ?? 0 }}</p>
+            <p class="lab">获赞</p>
           </div>
         </div>
       </section>
@@ -414,7 +412,20 @@ onMounted(async () => {
 
 .stat {
   text-align: center;
+  border: 0;
   border-right: 1px solid var(--xl-line);
+  background: transparent;
+  font-family: inherit;
+  padding: 0;
+  color: inherit;
+}
+
+button.stat {
+  cursor: pointer;
+}
+
+button.stat:active .num {
+  color: var(--xl-primary);
 }
 
 .stat:last-child {

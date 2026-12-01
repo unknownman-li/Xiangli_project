@@ -54,6 +54,18 @@ async function toggleFollow() {
   }
 }
 
+function goFollows(type: 'followee' | 'fans') {
+  // 关注列表接口需要登录态，未登录先回登录页，登录后原路返回
+  if (!store.isLogin) {
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  router.push({
+    path: `/user/${userId}/follows`,
+    query: type === 'fans' ? { tab: 'fans' } : {},
+  })
+}
+
 onMounted(async () => {
   const tasks: Promise<unknown>[] = [
     userApi.profile(userId).then((r) => (profile.value = r.data ?? null)),
@@ -119,17 +131,21 @@ onMounted(async () => {
 
       <section class="section">
         <div class="stats card">
-          <div class="stat">
+          <button class="stat" type="button" @click="goFollows('followee')">
             <p class="num">{{ info?.followee ?? 0 }}</p>
             <p class="lab">关注</p>
-          </div>
-          <div class="stat">
+          </button>
+          <button class="stat" type="button" @click="goFollows('fans')">
             <p class="num">{{ info?.fans ?? 0 }}</p>
             <p class="lab">粉丝</p>
+          </button>
+          <div class="stat">
+            <p class="num">{{ info?.blogCount ?? blogs.length }}</p>
+            <p class="lab">笔记</p>
           </div>
           <div class="stat">
-            <p class="num">{{ blogs.length }}</p>
-            <p class="lab">笔记</p>
+            <p class="num">{{ info?.likedCount ?? 0 }}</p>
+            <p class="lab">获赞</p>
           </div>
         </div>
       </section>
@@ -242,13 +258,26 @@ onMounted(async () => {
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   padding: 16px 0;
 }
 
 .stat {
   text-align: center;
+  border: 0;
   border-right: 1px solid var(--xl-line);
+  background: transparent;
+  font-family: inherit;
+  padding: 0;
+  color: inherit;
+}
+
+button.stat {
+  cursor: pointer;
+}
+
+button.stat:active .num {
+  color: var(--xl-primary);
 }
 
 .stat:last-child {

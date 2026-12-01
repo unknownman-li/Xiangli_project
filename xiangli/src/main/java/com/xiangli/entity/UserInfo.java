@@ -1,6 +1,7 @@
 package com.xiangli.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -83,5 +84,16 @@ public class UserInfo implements Serializable {
      */
     private LocalDateTime updateTime;
 
+    /**
+     * 笔记数（非表字段，查询时按 tb_blog 现算）
+     */
+    @TableField(exist = false)
+    private Integer blogCount;
+
+    /**
+     * 笔记总获赞（非表字段，查询时按 tb_blog 现算）
+     */
+    @TableField(exist = false)
+    private Integer likedCount;
 
 }

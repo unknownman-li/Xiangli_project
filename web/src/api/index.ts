@@ -73,6 +73,9 @@ export const followApi = {
   toggle: (id: number | string, isFollow: boolean) => put<void>(`/follow/${id}/${isFollow}`),
   isFollow: (id: number | string) => get<boolean>(`/follow/or/not/${id}`),
   commons: (id: number | string) => get<UserDTO[]>(`/follow/common/${id}`),
+  // type: followee=TA关注的人（默认），fans=关注TA的人
+  list: (id: number | string, type: 'followee' | 'fans' = 'followee', current = 1) =>
+    get<UserDTO[]>(`/follow/list/${id}`, { type, current }),
 }
 
 export const uploadApi = {

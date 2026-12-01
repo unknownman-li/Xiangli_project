@@ -33,6 +33,12 @@ const router = createRouter({
       meta: { requireAuth: true },
     },
     { path: '/blog/:id', name: 'blog', component: () => import('@/views/BlogDetailView.vue') },
+    {
+      path: '/user/:id/follows',
+      name: 'follow-list',
+      component: () => import('@/views/FollowListView.vue'),
+      meta: { requireAuth: true },
+    },
     { path: '/user/:id', name: 'profile', component: () => import('@/views/UserProfileView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

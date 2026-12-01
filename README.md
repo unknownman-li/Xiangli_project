@@ -9,7 +9,7 @@
 ## 功能特性
 
 **移动端 H5（`web/`）**
-- 8 个页面覆盖全部接口：首页、店铺详情、笔记详情、发布笔记、关注流、个人中心、他人主页、登录
+- 10 个页面覆盖全部接口：首页、店铺详情、笔记详情、发布笔记、关注流、个人中心、编辑资料、他人主页、关注/粉丝列表、登录
 - 骨架屏、空态与错误态、下拉刷新、图片加载失败降级，弱网下不白屏、不破图
 - PWA：可添加到主屏幕，静态资源离线可用；接口一律不缓存，保证秒杀与登录态实时
 
@@ -32,7 +32,7 @@
 
 **内容社区**
 - 探店内容发布，点赞（ZSet Top 排行），滚动分页信息流（关注 / 热门）
-- 好友关注、共同关注、关注流
+- 好友关注、共同关注、关注流；关注 / 粉丝数实时统计，点数字即可展开关注列表与粉丝列表
 - 评论与回复
 
 **附近与上传**
@@ -177,9 +177,11 @@ npm run preview      # 本地起生产构建（含 PWA），已配好代理
 | `/blog/:id` | 笔记详情：点赞、评论、回复 | `GET /blog/{id}`、`PUT /blog/like/{id}`、`GET /blog-comments/{blogId}`、`POST /blog-comments` |
 | `/blog/edit` | 发布笔记 | `POST /upload/blog`、`POST /blog` |
 | `/feed` | 关注流（游标分页） | `GET /blog/of/follow` |
-| `/user` | 个人中心：签到、UV、我的笔记 | `GET /user/me`、`POST /user/sign`、`GET /user/sign/count`、`GET /user/uv`、`GET /blog/of/me` |
-| `/user/:id` | 他人主页：关注、共同关注 | `GET /user/{id}`、`GET /follow/or/not/{id}`、`PUT /follow/{id}/{isFollow}`、`GET /follow/common/{id}` |
-| `/login` | 邮箱验证码登录 | `POST /user/code?phone=`、`POST /user/login` |
+| `/user` | 个人中心：签到、我的笔记 | `GET /user/me`、`POST /user/sign`、`GET /user/sign/count`、`GET /user/info/{id}`、`GET /blog/of/me` |
+| `/user/edit` | 编辑资料：头像、昵称、城市、简介 | `PUT /user/profile`、`POST /upload/avatar` |
+| `/user/:id` | 他人主页：关注、共同关注、笔记 | `GET /user/{id}`、`GET /user/info/{id}`、`GET /follow/or/not/{id}`、`PUT /follow/{id}/{isFollow}`、`GET /follow/common/{id}` |
+| `/user/:id/follows` | 关注 / 粉丝列表（`?tab=fans`） | `GET /follow/list/{id}?type=followee\|fans` |
+| `/login` | 邮箱 / 手机号验证码登录 | `POST /user/code?phone=`、`POST /user/login` |
 
 前端与后端强相关的约定（响应体、token 头、401 空体、分页规则、图片路径、数值单位）整理在 [`web/README.md`](web/README.md)。
 
@@ -192,8 +194,9 @@ npm run preview      # 本地起生产构建（含 PWA），已配好代理
 | | `POST /user/logout` | 退出登录（删除 Redis 登录态） |
 | | `GET /user/me` | 当前登录用户 |
 | | `PUT /user/profile` | 编辑资料（昵称 / 头像 / 城市 / 简介） |
+| | `GET /user/info/{id}` | 主页统计：关注 / 粉丝 / 笔记数 / 获赞数（按 `tb_follow`、`tb_blog` 实时算） |
 | | `POST /user/sign` / `GET /user/sign/count` | 签到 / 连续签到天数 |
-| | `GET /user/uv` | 当日 UV 统计 |
+| | `GET /user/uv` | 当日 UV 统计（接口保留，前端已不再展示） |
 | 商铺 | `GET /shop/{id}`、`GET /shop/of/type`、`GET /shop/of/name` | 商铺查询（缓存） |
 | | `GET /shop-type/list` | 店铺类型列表（ZSet 缓存） |
 | 秒杀 | `POST /voucher-order/seckill/{id}` | 秒杀下单（令牌桶 + Lua + MQ） |
@@ -201,9 +204,10 @@ npm run preview      # 本地起生产构建（含 PWA），已配好代理
 | | `GET /blog/of/follow`、`GET /blog/hot` | 关注流 / 热门 |
 | 评论 | `POST /blog-comments`、`GET /blog-comments/{blogId}` | 发表评论（支持回复） |
 | 关注 | `PUT /follow/{id}/{isFollow}`、`GET /follow/common/{id}` | 关注 / 共同关注 |
+| | `GET /follow/list/{id}?type=followee\|fans&current=` | 关注列表 / 粉丝列表（按关注时间倒序，需登录） |
 | 上传 | `POST /upload/blog` | 笔记配图上传（返回 `/blogs/x/y/uuid.png`） |
 | | `POST /upload/avatar` | 头像上传（返回 `/avatars/x/y/uuid.png`），需登录 |
-| 静态 | `GET /imgs/**` | 上传目录的图片直出 |
+| 静态 | `GET /imgs/**` | 图片直出：先查上传目录，回落 `classpath:/static/imgs/` 种子资源 |
 
 ## 项目结构
 
@@ -252,7 +256,7 @@ Xiangli_front/
 ## 路线图
 
 - [x] 后端核心功能与性能优化（缓存体系 / 秒杀 / 限流 / 异步下单）
-- [x] 前端界面重构（Vue 3 + Vant 4，8 个页面覆盖全部接口）
+- [x] 前端界面重构（Vue 3 + Vant 4，10 个页面覆盖全部接口）
 - [x] PWA 与部署配置（Service Worker、Nginx、systemd）
 - [ ] 服务器实际部署上线
 
@@ -261,7 +265,8 @@ Xiangli_front/
 - 附近商铺等 GEO 接口需要 Redis 6.2+，低版本会因不支持 `GEOSEARCH` 而不可用。
 - `tb_user.phone` 为 `varchar(100)`，账号兼容邮箱与手机号两种形式。
 - 手机号登录未接入真实短信网关：验证码只打印到后端日志，并在 `xiangli.sms.expose-code=true` 时随接口响应返回，方便本地自测。**生产环境必须置为 `false`**，否则知道手机号就能直接登录。接入真实网关只需替换 `SmsSender.send()` 的实现。
-- 关注数与粉丝数由 `GET /user/info/{id}` 按 `tb_follow` 实时统计。`tb_user_info` 里的 `fans` / `followee` 是历史遗留的冗余列，已不参与计算，避免计数漂移。
+- 关注数与粉丝数由 `GET /user/info/{id}` 按 `tb_follow` 实时统计，笔记数与获赞数按 `tb_blog` 聚合。`tb_user_info` 里的 `fans` / `followee` 是历史遗留的冗余列，已不参与计算，避免计数漂移。
+- 关注 / 粉丝列表由 `GET /follow/list/{id}` 分页返回，按关注时间倒序；`listByIds` 不保证顺序，服务层会按关注时间重排并过滤已注销用户。
 - 单条笔记详情 `/blog/{id}` 允许游客浏览，`/blog/of/**`、`/blog/likes/**` 仍需登录。
 - 本仓库不包含任何邮箱授权码 / 密码凭据，请勿将凭据提交到公开仓库。
 - 分类图标与笔记封面随代码分发，放在 `xiangli/src/main/resources/static/imgs/`，后端 `/imgs/**` 会先找上传目录、找不到再回落到 classpath，因此新克隆的仓库不用手工补图。来源与许可见 [`web/README.md`](web/README.md)。

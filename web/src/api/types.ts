@@ -91,6 +91,10 @@ export interface UserInfo {
   birthday?: string
   credits?: number
   level?: boolean
+  /** 笔记数（后端按 tb_blog 现算） */
+  blogCount?: number
+  /** 笔记总获赞（后端按 tb_blog 现算） */
+  likedCount?: number
 }
 
 export interface ScrollResult<T> {

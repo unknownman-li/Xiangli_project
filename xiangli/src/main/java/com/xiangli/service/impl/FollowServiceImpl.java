@@ -3,13 +3,16 @@ package com.xiangli.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.conditions.query.QueryChainWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xiangli.dto.Result;
 import com.xiangli.dto.UserDTO;
 import com.xiangli.entity.Follow;
+import com.xiangli.entity.User;
 import com.xiangli.mapper.FollowMapper;
 import com.xiangli.service.IFollowService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.xiangli.service.IUserService;
+import com.xiangli.utils.SystemConstants;
 import com.xiangli.utils.UserHolder;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -18,6 +21,8 @@ import javax.annotation.Resource;
 import javax.swing.*;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -95,5 +100,32 @@ public class FollowServiceImpl extends ServiceImpl<FollowMapper, Follow> impleme
         //4.查询用户
         List<UserDTO> users=userService.listByIds(ids).stream().map(user -> BeanUtil.copyProperties(user,UserDTO.class)).collect(Collectors.toList());
         return  Result.ok(users);
+    }
+
+    @Override
+    public Result follows(Long userId, String type, Integer current) {
+        // fans=关注TA的人（取 user_id），其余按 followee 处理（取 follow_user_id）
+        boolean isFans = "fans".equalsIgnoreCase(type);
+        Page<Follow> page = query()
+                .eq(isFans ? "follow_user_id" : "user_id", userId)
+                .orderByDesc("create_time")
+                .page(new Page<>(current == null || current < 1 ? 1 : current,
+                        SystemConstants.MAX_PAGE_SIZE));
+        List<Follow> records = page.getRecords();
+        if (records.isEmpty()) {
+            return Result.ok(Collections.emptyList());
+        }
+        List<Long> ids = records.stream()
+                .map(f -> isFans ? f.getUserId() : f.getFollowUserId())
+                .collect(Collectors.toList());
+        Map<Long, UserDTO> userMap = userService.listByIds(ids).stream()
+                .collect(Collectors.toMap(User::getId,
+                        u -> BeanUtil.copyProperties(u, UserDTO.class)));
+        // listByIds 不保证顺序，按关注时间重排，并过滤掉已被删除的用户
+        List<UserDTO> list = ids.stream()
+                .map(userMap::get)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        return Result.ok(list);
     }
 }
