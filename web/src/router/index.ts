@@ -17,6 +17,13 @@ const router = createRouter({
       component: () => import('@/views/UserCenterView.vue'),
       meta: { tabbar: true },
     },
+    // 必须放在 /user/:id 之前：静态段优先级更高，但显式靠前更直观
+    {
+      path: '/user/edit',
+      name: 'profile-edit',
+      component: () => import('@/views/ProfileEditView.vue'),
+      meta: { requireAuth: true },
+    },
     { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue') },
     { path: '/shop/:id', name: 'shop', component: () => import('@/views/ShopDetailView.vue') },
     {

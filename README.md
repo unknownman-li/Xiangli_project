@@ -26,6 +26,7 @@
 - 双通道验证码登录：**邮箱**走 SMTP 真实发信，**手机号**走短信通道（未接真实网关，当前为模拟通道，验证码打印到日志）
 - 两种账号共用同一套滑动窗口限流：1 分钟 1 次 / 5 分钟 5 次 / 一级封禁 5 分钟 / 二级封禁 20 分钟
 - 验证码 2 分钟有效，登录成功后立即删除
+- 个人资料编辑：头像上传、昵称、城市、简介；改完同步刷新 Redis 登录态，无需重新登录
 - Redis Hash 登录态 + 双拦截器（登录校验 / 刷新 token 有效期）
 - 签到（BitMap）、连续签到统计、UV 统计（HyperLogLog）
 
@@ -190,6 +191,7 @@ npm run preview      # 本地起生产构建（含 PWA），已配好代理
 | | `POST /user/login` | 验证码登录，返回 token |
 | | `POST /user/logout` | 退出登录（删除 Redis 登录态） |
 | | `GET /user/me` | 当前登录用户 |
+| | `PUT /user/profile` | 编辑资料（昵称 / 头像 / 城市 / 简介） |
 | | `POST /user/sign` / `GET /user/sign/count` | 签到 / 连续签到天数 |
 | | `GET /user/uv` | 当日 UV 统计 |
 | 商铺 | `GET /shop/{id}`、`GET /shop/of/type`、`GET /shop/of/name` | 商铺查询（缓存） |
@@ -199,7 +201,8 @@ npm run preview      # 本地起生产构建（含 PWA），已配好代理
 | | `GET /blog/of/follow`、`GET /blog/hot` | 关注流 / 热门 |
 | 评论 | `POST /blog-comments`、`GET /blog-comments/{blogId}` | 发表评论（支持回复） |
 | 关注 | `PUT /follow/{id}/{isFollow}`、`GET /follow/common/{id}` | 关注 / 共同关注 |
-| 上传 | `POST /upload/blog` | 图片上传（返回 `/blogs/x/y/uuid.png`） |
+| 上传 | `POST /upload/blog` | 笔记配图上传（返回 `/blogs/x/y/uuid.png`） |
+| | `POST /upload/avatar` | 头像上传（返回 `/avatars/x/y/uuid.png`），需登录 |
 | 静态 | `GET /imgs/**` | 上传目录的图片直出 |
 
 ## 项目结构

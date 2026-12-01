@@ -73,9 +73,10 @@ web/
 | `/` | 首页：分类 + 店铺列表 + 附近 + 热门笔记 | `GET /shop-type/list`、`GET /shop/of/type`、`GET /shop/of/name`、`GET /blog/hot` |
 | `/shop/:id` | 店铺详情：图片、评分、优惠券秒杀 | `GET /shop/{id}`、`GET /voucher/list/{shopId}`、`POST /voucher-order/seckill/{id}` |
 | `/blog/:id` | 笔记详情：点赞、评论、回复 | `GET /blog/{id}`、`PUT /blog/like/{id}`、`GET /blog-comments/{blogId}`、`POST /blog-comments` |
-| `/blog/edit` | 发布笔记 | `POST /upload/blog`、`POST /blog` |
+| `/blog/edit` | 发布笔记：标题、正文、图片、关联店铺 | `POST /upload/blog`、`POST /blog`、`GET /shop/of/name` |
 | `/feed` | 关注流（游标分页） | `GET /blog/of/follow` |
 | `/user` | 个人中心：签到、UV、我的笔记 | `GET /user/me`、`POST /user/sign`、`GET /user/sign/count`、`GET /user/uv`、`GET /blog/of/me` |
+| `/user/edit` | 编辑资料：头像、昵称、城市、简介 | `POST /upload/avatar`、`PUT /user/profile`、`GET /user/info/{id}` |
 | `/user/:id` | 他人主页：关注、共同关注 | `GET /user/{id}`、`GET /follow/or/not/{id}`、`PUT /follow/{id}/{isFollow}`、`GET /follow/common/{id}` |
 | `/login` | 验证码登录（邮箱 / 手机号切换） | `POST /user/code?phone=`、`POST /user/login` |
 
@@ -89,6 +90,8 @@ web/
 6. **关注流是游标分页**：首次 `lastId = Date.now()`、`offset = 0`；下一页取返回的 `minTime` / `offset`；后端每页固定 2 条。
 7. **图片路径**：后端返回 `/blogs/3/a/uuid.png` 或 `/types/ms.png`，前端统一拼成 `/imgs` + 路径；远程 URL（如大众点评图床）原样透传。
 8. **数值格式**：`score` 是乘 10 的整数（45 → 4.5 分）；`distance` 只有带经纬度查询时才有，单位米。
+9. **上传需要登录**：`/upload/blog` 与 `/upload/avatar` 都不再匿名开放，必须带 `authorization`，否则返回 401。
+10. **头像与笔记图同一套路径规则**：`icon` 存的是 `/avatars/x/y/uuid.png`，和笔记图一样交给 `imgUrl()` 拼 `/imgs` 前缀，不需要额外处理。
 
 ## 构建与部署
 

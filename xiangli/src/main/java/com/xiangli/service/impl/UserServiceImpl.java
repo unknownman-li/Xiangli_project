@@ -3,13 +3,17 @@ package com.xiangli.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.bean.copier.CopyOptions;
 import cn.hutool.core.util.RandomUtil;
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.xiangli.config.SmsProperties;
 import com.xiangli.dto.LoginFormDTO;
 import com.xiangli.dto.Result;
 import com.xiangli.dto.UserDTO;
+import com.xiangli.dto.UserProfileDTO;
 import com.xiangli.entity.User;
+import com.xiangli.entity.UserInfo;
 import com.xiangli.mapper.UserMapper;
+import com.xiangli.service.IUserInfoService;
 import com.xiangli.service.IUserService;
 import com.xiangli.utils.MailUtils;
 import com.xiangli.utils.RegexUtils;
@@ -20,6 +24,7 @@ import org.springframework.data.redis.connection.BitFieldSubCommands;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 import javax.mail.MessagingException;
@@ -52,6 +57,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     private SmsSender smsSender;
     @Resource
     private SmsProperties smsProperties;
+    @Resource
+    private IUserInfoService userInfoService;
 
     @Override
     public Result sendCode(String account, HttpSession session) {
@@ -236,5 +243,62 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         //保存用户
         save(user);
         return user;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Result updateProfile(Long userId, UserProfileDTO dto) {
+        //1.昵称与头像在主表，为 null 表示这次不改
+        User patch = new User();
+        patch.setId(userId);
+
+        if (dto.getNickName() != null) {
+            String nickName = StrUtil.trim(dto.getNickName());
+            if (StrUtil.isBlank(nickName)) {
+                return Result.fail("昵称不能为空");
+            }
+            if (nickName.length() > 20) {
+                return Result.fail("昵称最多 20 个字");
+            }
+            patch.setNickName(nickName);
+        }
+        if (dto.getIcon() != null) {
+            String icon = StrUtil.trim(dto.getIcon());
+            if (icon.length() > 255) {
+                return Result.fail("头像地址过长");
+            }
+            patch.setIcon(icon);
+        }
+        if (patch.getNickName() != null || patch.getIcon() != null) {
+            updateById(patch);
+        }
+
+        //2.城市与简介在扩展表 tb_user_info，首次编辑时可能还没有这一行
+        if (dto.getCity() != null || dto.getIntroduce() != null) {
+            String city = dto.getCity() == null ? null : StrUtil.trim(dto.getCity());
+            String introduce = dto.getIntroduce() == null ? null : StrUtil.trim(dto.getIntroduce());
+            if (introduce != null && introduce.length() > 128) {
+                return Result.fail("简介最多 128 个字");
+            }
+            UserInfo info = userInfoService.getById(userId);
+            if (info == null) {
+                info = new UserInfo();
+                info.setUserId(userId);
+                info.setCity(city);
+                info.setIntroduce(introduce);
+                userInfoService.save(info);
+            } else {
+                if (city != null) {
+                    info.setCity(city);
+                }
+                if (introduce != null) {
+                    info.setIntroduce(introduce);
+                }
+                userInfoService.updateById(info);
+            }
+        }
+
+        //3.返回更新后的用户信息，调用方据此刷新登录态缓存
+        return Result.ok(BeanUtil.copyProperties(getById(userId), UserDTO.class));
     }
 }

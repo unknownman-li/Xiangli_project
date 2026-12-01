@@ -3,6 +3,7 @@ package com.xiangli.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.xiangli.dto.LoginFormDTO;
 import com.xiangli.dto.Result;
+import com.xiangli.dto.UserProfileDTO;
 import com.xiangli.entity.User;
 
 import javax.servlet.http.HttpSession;
@@ -24,4 +25,11 @@ public interface IUserService extends IService<User> {
     Result sign();
 
     Result signcount();
+
+    /**
+     * 更新个人资料（昵称、头像、城市、简介），只更新传上来的字段
+     *
+     * @return 成功时 data 为更新后的 UserDTO
+     */
+    Result updateProfile(Long userId, UserProfileDTO dto);
 }

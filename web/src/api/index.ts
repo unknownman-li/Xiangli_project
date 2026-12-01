@@ -64,6 +64,9 @@ export const userApi = {
   sign: () => post<void>('/user/sign'),
   signCount: () => get<number>('/user/sign/count'),
   uv: () => get<number>('/user/uv'),
+  // 只更新传上来的字段；返回更新后的 UserDTO
+  updateProfile: (body: { nickName?: string; icon?: string; city?: string; introduce?: string }) =>
+    put<UserDTO>('/user/profile', body),
 }
 
 export const followApi = {
@@ -77,5 +80,10 @@ export const uploadApi = {
     const fd = new FormData()
     fd.append('file', file)
     return post<string>('/upload/blog', fd)
+  },
+  avatar: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return post<string>('/upload/avatar', fd)
   },
 }

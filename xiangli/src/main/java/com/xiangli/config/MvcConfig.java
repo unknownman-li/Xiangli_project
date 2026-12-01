@@ -37,7 +37,6 @@ public class MvcConfig implements WebMvcConfigurer {
                         "/blog/*",
                         "/shop/**",
                         "/voucher/**",
-                        "/upload/**",
                         "/shop-type/**",
                         "/imgs/**",
                         // 静态资源 404 会转发到 /error，不排除会变成 401，掩盖真实状态码

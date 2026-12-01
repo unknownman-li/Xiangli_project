@@ -6,6 +6,7 @@ import cn.hutool.core.util.StrUtil;
 import com.xiangli.dto.LoginFormDTO;
 import com.xiangli.dto.Result;
 import com.xiangli.dto.UserDTO;
+import com.xiangli.dto.UserProfileDTO;
 import com.xiangli.entity.User;
 import com.xiangli.entity.UserInfo;
 import com.xiangli.service.IUserInfoService;
@@ -20,6 +21,8 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static com.xiangli.utils.RedisConstants.LOGIN_USER_KEY;
@@ -82,6 +85,37 @@ public class UserController {
         // TODO 获取当前登录的用户并返回
         UserDTO user=UserHolder.getUser();
         return Result.ok(user);
+    }
+
+    /**
+     * 编辑个人资料：昵称、头像、城市、简介（只更新传上来的字段）
+     */
+    @PutMapping("/profile")
+    public Result updateProfile(@RequestBody UserProfileDTO dto, HttpServletRequest request) {
+        UserDTO me = UserHolder.getUser();
+        if (me == null) {
+            return Result.fail("请先登录");
+        }
+        Result result = userService.updateProfile(me.getId(), dto);
+        // 登录态是 Redis Hash，改完资料必须同步刷新，
+        // 否则要等下次登录（或 token 过期重建）新昵称/头像才生效
+        if (Boolean.TRUE.equals(result.getSuccess()) && result.getData() instanceof UserDTO) {
+            String token = request.getHeader("authorization");
+            if (StrUtil.isNotBlank(token)) {
+                UserDTO updated = (UserDTO) result.getData();
+                Map<String, Object> patch = new HashMap<>();
+                if (dto.getNickName() != null) {
+                    patch.put("nickName", updated.getNickName());
+                }
+                if (dto.getIcon() != null) {
+                    patch.put("icon", updated.getIcon() == null ? "" : updated.getIcon());
+                }
+                if (!patch.isEmpty()) {
+                    stringRedisTemplate.opsForHash().putAll(LOGIN_USER_KEY + token, patch);
+                }
+            }
+        }
+        return result;
     }
 
     @GetMapping("/info/{id}")

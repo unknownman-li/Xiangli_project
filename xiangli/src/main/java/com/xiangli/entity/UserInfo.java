@@ -28,9 +28,9 @@ public class UserInfo implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，用户id
+     * 主键，用户id（外键关联 tb_user.id，不是自增列，必须由调用方显式赋值）
      */
-    @TableId(value = "user_id", type = IdType.AUTO)
+    @TableId(value = "user_id", type = IdType.INPUT)
     private Long userId;
 
     /**

@@ -31,6 +31,14 @@ function onCoverError(id: number) {
 
 const nick = computed(() => store.profile?.nickName || '巷里访客')
 
+/** 城市 · 简介，没有就整行不显示 */
+const bio = computed(() => {
+  const parts: string[] = []
+  if (info.value?.city) parts.push(info.value.city)
+  if (info.value?.introduce) parts.push(info.value.introduce)
+  return parts.join(' · ')
+})
+
 function coverOf(b: Blog) {
   return splitImages(b.images)[0] || ''
 }
@@ -140,7 +148,7 @@ onMounted(async () => {
         <p class="eyebrow">XIANG LI</p>
         <h1>还没有登录</h1>
         <p class="sub">登录后可以签到、发笔记、关注喜欢的探店员。</p>
-        <van-button type="primary" round block size="large" @click="router.push('/login')">用邮箱登录</van-button>
+        <van-button type="primary" round block size="large" @click="router.push('/login')">登录 / 注册</van-button>
       </div>
     </template>
 
@@ -173,7 +181,9 @@ onMounted(async () => {
         <div class="who">
           <h1>{{ nick }}</h1>
           <p class="uid">巷里 ID · {{ store.profile?.id }}</p>
+          <p v-if="bio" class="bio">{{ bio }}</p>
         </div>
+        <button class="edit-entry" type="button" @click="router.push('/user/edit')">编辑</button>
       </header>
 
       <section class="section">
@@ -328,6 +338,33 @@ onMounted(async () => {
   margin: 5px 0 0;
   font-size: 11.5px;
   color: var(--xl-ink-3);
+}
+
+.who {
+  flex: 1;
+  min-width: 0;
+}
+
+.bio {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--xl-ink-2);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.edit-entry {
+  flex: 0 0 auto;
+  border: 1px solid var(--xl-line);
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--xl-ink-2);
+  font-size: 12px;
+  font-family: inherit;
+  padding: 5px 12px;
+  border-radius: 999px;
 }
 
 .sign {
