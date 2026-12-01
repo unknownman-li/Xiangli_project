@@ -1,0 +1,224 @@
+package com.xiangli.service.impl;
+
+import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.bean.copier.CopyOptions;
+import cn.hutool.core.util.RandomUtil;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.xiangli.dto.LoginFormDTO;
+import com.xiangli.dto.Result;
+import com.xiangli.dto.UserDTO;
+import com.xiangli.entity.User;
+import com.xiangli.mapper.UserMapper;
+import com.xiangli.service.IUserService;
+import com.xiangli.utils.MailUtils;
+import com.xiangli.utils.RegexUtils;
+import com.xiangli.utils.UserHolder;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.connection.BitFieldSubCommands;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.stereotype.Service;
+
+import javax.annotation.Resource;
+import javax.mail.MessagingException;
+import javax.servlet.http.HttpSession;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+
+import static com.xiangli.utils.RedisConstants.*;
+import static com.xiangli.utils.SystemConstants.USER_NICK_NAME_PREFIX;
+
+/**
+ * <p>
+ * 服务实现类
+ * </p>
+ *
+ * @author 虎哥
+ * @since 2021-12-22
+ */
+@Service
+@Slf4j
+public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IUserService {
+
+    @Resource
+    private StringRedisTemplate stringRedisTemplate;
+    @Resource
+    private MailUtils mailUtils;
+
+    @Override
+    public Result sendCode(String phone, HttpSession session) {
+        //0.校验邮箱格式（前端把邮箱放在phone字段传过来）
+        if (RegexUtils.isEmailInvalid(phone)) {
+            return Result.fail("邮箱格式不正确！！");
+        }
+        //1.判断是否在一级限制条件内（5分钟内连发5次的封禁）
+        Boolean oneLevelLimit = stringRedisTemplate.opsForSet().isMember(ONE_LEVEL_LIMIT_KEY + phone, "1");
+        if (Boolean.TRUE.equals(oneLevelLimit)) {
+            //在一级限制内，不能发送验证码
+            return Result.fail("您需要等5分钟后再请求");
+        }
+        //2.判断是否在二级限制条件内（20分钟封禁）
+        Boolean twoLevelLimit = stringRedisTemplate.opsForSet().isMember(TWO_LEVEL_LIMIT_KEY + phone, "1");
+        if (Boolean.TRUE.equals(twoLevelLimit)) {
+            //在二级限制内，不能发送验证码
+            return Result.fail("您需要等20分钟后再请求");
+        }
+        long now = System.currentTimeMillis();
+        //3.检查过去1分钟内发送验证码的次数（ZSet滑动窗口：score为发送时间戳）
+        long oneMinuteAgo = now - 60 * 1000;
+        Long countOneMinute = stringRedisTemplate.opsForZSet().count(SENDCODE_SENDTIME_KEY + phone, oneMinuteAgo, now);
+        if (countOneMinute != null && countOneMinute >= 1) {
+            //过去1分钟内已经发送过1次，不能再发送
+            return Result.fail("距离上次发送时间不足1分钟，请1分钟后重试");
+        }
+        //4.检查过去5分钟内发送验证码的次数
+        long fiveMinutesAgo = now - 5 * 60 * 1000;
+        Long countFiveMinute = stringRedisTemplate.opsForZSet().count(SENDCODE_SENDTIME_KEY + phone, fiveMinutesAgo, now);
+        long count5 = countFiveMinute == null ? 0 : countFiveMinute;
+        if (count5 % 3 == 2 && count5 > 5) {
+            //5分钟内发满8、11、14...次，进入二级限制（20分钟）
+            stringRedisTemplate.opsForSet().add(TWO_LEVEL_LIMIT_KEY + phone, "1");
+            stringRedisTemplate.expire(TWO_LEVEL_LIMIT_KEY + phone, 20, TimeUnit.MINUTES);
+            return Result.fail("接下来如需再发送，请等20分钟后再请求");
+        } else if (count5 == 5) {
+            //5分钟内已经发送了5次，进入一级限制（5分钟）
+            stringRedisTemplate.opsForSet().add(ONE_LEVEL_LIMIT_KEY + phone, "1");
+            stringRedisTemplate.expire(ONE_LEVEL_LIMIT_KEY + phone, 5, TimeUnit.MINUTES);
+            return Result.fail("5分钟内已经发送了5次，接下来如需再发送请等待5分钟后重试");
+        }
+        //5.生成验证码（5位字母数字，剔除易混淆字符）
+        String code = MailUtils.achieveCode();
+        //6.保存验证码到redis
+        stringRedisTemplate.opsForValue().set(LOGIN_CODE_KEY + phone, code, LOGIN_CODE_TTL, TimeUnit.MINUTES);
+        log.debug("发送登录验证码：{}", code);
+        try {
+            //7.发送验证码邮件
+            mailUtils.sendtoMail(phone, code);
+        } catch (MessagingException e) {
+            log.error("验证码邮件发送失败", e);
+            return Result.fail("验证码发送失败，请稍后重试");
+        }
+        //8.记录本次发送时间（ZSet滑动窗口统计用）
+        stringRedisTemplate.opsForZSet().add(SENDCODE_SENDTIME_KEY + phone, String.valueOf(now), now);
+        //9.发送记录保留1天即可（最长的限制窗口为20分钟）
+        stringRedisTemplate.expire(SENDCODE_SENDTIME_KEY + phone, 1, TimeUnit.DAYS);
+        return Result.ok();
+    }
+
+    @Override
+    public Result login(LoginFormDTO loginForm, HttpSession session) {
+        //1.校验邮箱（前端把邮箱放在phone字段传过来）
+        String phone = loginForm.getPhone();
+        if(RegexUtils.isEmailInvalid(phone)){
+           //2.如果不符合，返回错误信息
+            return Result.fail("邮箱格式不正确！！");
+        }
+        //3.从redis获取验证码并校验验证码
+        String cachecode= stringRedisTemplate.opsForValue().get(LOGIN_CODE_KEY+phone);
+        String code = loginForm.getCode();
+        if(cachecode==null||!cachecode.toString().equals(code)){
+          //不一致报错
+            return Result.fail("验证码错误");
+        }
+        //4.一致 根据手机号查询用户
+         User user =query().eq("phone",phone).one();
+        //5.判断用户是否存在
+        if(user==null){
+            //6.不存在，创建新用户并保存
+            user =createUserWithPhone(phone);
+        }
+        //7.保存用户信息到session
+            //7.1 随机生成token。作为登录令牌
+        String token= UUID.randomUUID().toString();
+            //7.2 将user对象转为hash存储
+        UserDTO userDTO = BeanUtil.copyProperties(user,UserDTO.class);
+        //这里的原因时：userdto 中的user对象的long ID 在转为string时发生错误，不能强制转，所以此处进行了转换。
+        Map<String, Object> userMap = BeanUtil.beanToMap(userDTO, new HashMap<>(),
+                CopyOptions.create()
+                        .setIgnoreNullValue(true)
+                        .setFieldValueEditor((fieldName, fieldValue) -> fieldValue.toString()))    ;       //7.3存储
+        String tokenKey=LOGIN_USER_KEY+token;
+        stringRedisTemplate.opsForHash().putAll(LOGIN_USER_KEY+token,userMap);
+            //7.4 设置token有效期
+        stringRedisTemplate.expire(tokenKey,LOGIN_USER_TTL,TimeUnit.MINUTES);
+            //7.5 登录成功，删除验证码（一次性使用，防止复用）
+        stringRedisTemplate.delete(LOGIN_CODE_KEY+phone);
+
+
+        //8.返回token
+        return Result.ok(token);
+    }
+
+    @Override
+    public Result sign() {
+        //1.获取当前用户
+       Long userId= UserHolder.getUser().getId();
+        //2.获取日期
+        LocalDateTime now=LocalDateTime.now();
+        //3拼接key
+        String keySuffix=now.format(DateTimeFormatter.ofPattern("yyyyMM"));
+        String key=USER_SIGN_KEY+userId+":"+keySuffix;
+        //4.获取今天是本月的第几天
+        int dayOfMonth= now.getDayOfMonth();
+        //5.写入redis
+        stringRedisTemplate.opsForValue().setBit(key,dayOfMonth-1,true);
+        return Result.ok();
+    }
+
+    @Override
+    public Result signcount() {
+        // 1. 获取当前登录用户
+        Long userId = UserHolder.getUser().getId();
+        // 2. 获取当前时间
+        LocalDateTime now = LocalDateTime.now();
+        // 3. 拼接签到Key，格式：sign:用户id:202409
+        String keySuffix = now.format(DateTimeFormatter.ofPattern(":yyyyMM"));
+        String key = USER_SIGN_KEY + userId + keySuffix;
+        // 4. 获取今天是本月第几天
+        int dayOfMonth = now.getDayOfMonth();
+        // 5. 获取本月截止今天为止的所有的签到记录，返回的是一个十进制的数字 BITFIELD sign:5:202203 GET u14 0
+        List<Long> result = stringRedisTemplate.opsForValue().bitField(
+                key,
+                BitFieldSubCommands.create()
+                        .get(BitFieldSubCommands.BitFieldType.unsigned(dayOfMonth)).valueAt(0)
+        );
+        if (result == null || result.isEmpty()) {
+            // 没有任何签到结果
+            return Result.ok(0);
+        }
+        Long num = result.get(0);
+        if (num == null || num == 0) {
+            return Result.ok(0);
+        }
+        // 6. 定义计数器，用于统计连续签到天数
+        int count = 0;
+        // 循环遍历数字的每一个 bit 位（从最低位/今天开始向前统计）
+        while (true) {
+            // 6.1 让这个数字与 1 做与运算（& 1），得到该数字二进制形式下的最后一个 bit 位
+            if ((num & 1) == 0) {
+                // 如果为 0，说明当天未签到，连续签到中断，直接跳出循环
+                break;
+            } else {
+                // 如果不为 0（即为 1），说明当天已签到，连续签到天数 +1
+                count++;
+            }
+            // 6.2 把数字无符号右移一位（>>> 1），抛弃已经判断过的最后一个 bit 位
+            num >>>= 1;
+        }
+        // 7. 返回最终统计出的连续签到天数
+        return Result.ok(count);
+    }
+
+
+    private User createUserWithPhone(String phone){
+       //创建用户
+        User user = new User();
+        user.setPhone(phone);
+        user.setNickName(USER_NICK_NAME_PREFIX+RandomUtil.randomString(10));
+        //保存用户
+        save(user);
+        return user;
+    }
+}

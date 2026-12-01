@@ -72,12 +72,12 @@ Spring Boot :8081 ───► MySQL（业务数据）
 - RabbitMQ 3.8+
 - Maven 3.6+
 
-RabbitMQ 可用 Docker 快速启动（创建管理员账号 `hmdp / 123456`）：
+RabbitMQ 可用 Docker 快速启动（创建管理员账号 `xiangli / 123456`）：
 
 ```bash
 docker run -d --name rabbitmq \
   -p 5672:5672 -p 15672:15672 \
-  -e RABBITMQ_DEFAULT_USER=hmdp \
+  -e RABBITMQ_DEFAULT_USER=xiangli \
   -e RABBITMQ_DEFAULT_PASS=123456 \
   rabbitmq:3.9-management
 ```
@@ -89,8 +89,8 @@ docker run -d --name rabbitmq \
 SQL 脚本不包含建库语句，需要先建库再导入：
 
 ```bash
-mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS hmdp DEFAULT CHARSET utf8mb4"
-mysql -uroot -p hmdp < hm-dianping/src/main/resources/db/hmdp.sql
+mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS xiangli DEFAULT CHARSET utf8mb4"
+mysql -uroot -p xiangli < xiangli/src/main/resources/db/xiangli.sql
 ```
 
 ### 2. 启动中间件
@@ -99,11 +99,11 @@ mysql -uroot -p hmdp < hm-dianping/src/main/resources/db/hmdp.sql
 
 ### 3. 配置
 
-- 数据库 / Redis / RabbitMQ 连接信息在 `hm-dianping/src/main/resources/application.yaml`，默认值均为本机地址，按需修改。
-- **邮箱验证码需要 SMTP 凭据**：仓库内的 `application.yaml` 只保留空的占位符，实际账号请写入**外部配置文件** `hm-dianping/config/application.yaml`（已被 `.gitignore` 忽略，不会提交）：
+- 数据库 / Redis / RabbitMQ 连接信息在 `xiangli/src/main/resources/application.yaml`，默认值均为本机地址，按需修改。
+- **邮箱验证码需要 SMTP 凭据**：仓库内的 `application.yaml` 只保留空的占位符，实际账号请写入**外部配置文件** `xiangli/config/application.yaml`（已被 `.gitignore` 忽略，不会提交）：
 
 ```yaml
-hmdp:
+xiangli:
   mail:
     username: your-qq@qq.com        # QQ 邮箱
     password: your-smtp-auth-code   # QQ 邮箱 SMTP 授权码（非登录密码）
@@ -111,12 +111,12 @@ hmdp:
 
 获取授权码：QQ 邮箱 → 设置 → 账户 → 开启 POP3/SMTP 服务 → 生成授权码。
 
-> 注意：外部配置按工作目录查找，因此需要在 `hm-dianping` 模块目录下启动应用，否则读不到邮箱配置。
+> 注意：外部配置按工作目录查找，因此需要在 `xiangli` 模块目录下启动应用，否则读不到邮箱配置。
 
 ### 4. 启动应用
 
 ```bash
-cd hm-dianping
+cd xiangli
 mvn spring-boot:run
 ```
 
@@ -148,10 +148,10 @@ mvn spring-boot:run
 ## 项目结构
 
 ```
-hm-dianping/
+xiangli/
 ├── config/                     # 本地私有配置（gitignored，含 SMTP 凭据）
 └── src/main/
-    ├── java/com/hmdp/
+    ├── java/com/xiangli/
     │   ├── config/             # MVC、MyBatis-Plus、Redis、RabbitMQ 配置
     │   ├── controller/         # 接口层
     │   ├── service/impl/       # 业务实现（缓存、秒杀、登录、社交）
@@ -161,7 +161,7 @@ hm-dianping/
     └── resources/
         ├── application.yaml    # 主配置（SMTP 留空）
         ├── seckill.lua         # 秒杀原子脚本
-        └── db/hmdp.sql         # 建表与初始化数据
+        └── db/xiangli.sql      # 建表与初始化数据
 ```
 
 ## 路线图
@@ -175,3 +175,18 @@ hm-dianping/
 - 附近商铺等 GEO 接口需要 Redis 6.2+，低版本会因不支持 `GEOSEARCH` 而不可用。
 - `tb_user.phone` 为 `varchar(100)`，账号兼容邮箱与手机号两种形式。
 - 本仓库不包含任何邮箱授权码 / 密码凭据，请勿将凭据提交到公开仓库。
+
+## 常见问题
+
+**邮件发送报 `PKIX path building failed`（JDK 8 证书库过旧）**
+
+低版本 JDK 8（如 8u05）自带的 cacerts 缺少部分现代根证书，访问 SMTP 时 TLS 校验失败。解决方案：用较新 JDK 的证书库生成 JKS 信任库，启动时指定：
+
+```bash
+keytool -importkeystore -srckeystore "<新JDK>/lib/security/cacerts" -srcstorepass changeit \
+  -destkeystore config/cacerts.jks -deststoretype JKS -deststorepass changeit -noprompt
+
+java -Djavax.net.ssl.trustStore=config/cacerts.jks -jar target/xiangli-0.0.1-SNAPSHOT.jar
+```
+
+或将 JDK 升级到 8u301+ 等较新的 8 系版本，其证书库已包含所需根证书。

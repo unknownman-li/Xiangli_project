@@ -1,0 +1,51 @@
+server:
+  port: 8081
+spring:
+  application:
+    name: xiangli
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://127.0.0.1:3306/xiangli?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: 123456
+  redis:
+    host: 127.0.0.1
+    port: 6379
+    lettuce:
+      pool:
+        max-active: 10
+        max-idle: 10
+        min-idle: 1
+        time-between-eviction-runs: 10s
+  rabbitmq:
+    host: 127.0.0.1
+    port: 5672
+    username: xiangli
+    password: 123456
+    virtual-host: /
+    listener:
+      simple:
+        concurrency: 10
+        max-concurrency: 10
+        prefetch: 1
+        auto-startup: true
+        default-requeue-rejected: true
+    template:
+      retry:
+        enabled: true
+  jackson:
+    default-property-inclusion: non_null
+# 邮箱验证码配置：发送登录验证码用的SMTP账号（QQ邮箱 + SMTP授权码）
+xiangli:
+  mail:
+    host: smtp.qq.com
+    port: 587
+    username: "" # 填写你的QQ邮箱，例如 123456@qq.com
+    password: "" # 填写QQ邮箱的SMTP授权码（非登录密码），QQ邮箱设置->账户->POP3/SMTP服务->生成授权码
+logging:
+  level:
+    com.xiangli: debug
+mybatis-plus:
+  type-aliases-package: com.xiangli.entity
+  configuration:
+    map-underscore-to-camel-case: true # 下划线转驼峰映射，实体与表字段自动对应
