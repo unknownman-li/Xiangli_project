@@ -1,0 +1,21 @@
+[Unit]
+Description=xiangli backend (Spring Boot :8081)
+After=network.target redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/xiangli
+# 必须在模块目录启动，外部配置 config/application.yaml 才读得到
+ExecStart=/usr/bin/java -Xms256m -Xmx512m \
+  -Djavax.net.ssl.trustStore=/opt/xiangli/config/cacerts.jks \
+  -jar /opt/xiangli/xiangli-0.0.1-SNAPSHOT.jar
+SuccessExitStatus=143
+Restart=always
+RestartSec=5
+StandardOutput=append:/var/log/xiangli/app.log
+StandardError=append:/var/log/xiangli/app.log
+
+[Install]
+WantedBy=multi-user.target

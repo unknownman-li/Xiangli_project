@@ -31,3 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### 本地私有配置与上传文件 ###
+/config/
+/upload/

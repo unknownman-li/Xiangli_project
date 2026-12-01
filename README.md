@@ -31,7 +31,10 @@
 ## 技术架构
 
 ```
-Nginx（前端静态页）
+浏览器（Vue 3 H5）
+        │
+        ▼
+Nginx（静态资源 + /api 反代 + /imgs 图片）
         │
         ▼
 Spring Boot :8081 ───► MySQL（业务数据）
@@ -124,7 +127,19 @@ mvn spring-boot:run
 
 ### 5. 前端
 
-前端为独立静态页面，当前正在进行界面重构，本仓库暂只包含后端服务。上线时由 Nginx 托管静态资源并反向代理到本服务；图片上传目录由 `SystemConstants.IMAGE_UPLOAD_DIR` 指定，需与 Nginx 静态资源目录保持一致。
+前端已重构为独立的 Vue 3 + Vant 4 移动端 H5 工程，代码在仓库根目录的 `web/`：
+
+```bash
+cd web
+npm install
+npm run dev          # http://localhost:5173
+```
+
+开发期由 Vite 代理转发（`/api/**` → `8081/**`，`/imgs/**` → `8081/imgs/**`），无需处理跨域。构建产物 `web/dist` 交给 Nginx 托管，部署步骤见 `web/deploy/README.md`。
+
+前端已支持 PWA：可添加到主屏幕、静态资源离线可用（接口不缓存，保证秒杀与登录态实时）。
+
+图片上传目录改由配置项 `xiangli.upload.dir` 指定（默认 `./upload/imgs`，相对于 `xiangli` 模块目录），后端通过 `/imgs/**` 对外暴露，不再依赖 Nginx 目录结构。
 
 ## 主要接口
 
@@ -132,7 +147,7 @@ mvn spring-boot:run
 | --- | --- | --- |
 | 用户 | `POST /user/code` | 发送邮箱验证码（含滑动窗口限流） |
 | | `POST /user/login` | 验证码登录，返回 token |
-| | `POST /user/logout` | 退出登录 |
+| | `POST /user/logout` | 退出登录（删除 Redis 登录态） |
 | | `GET /user/me` | 当前登录用户 |
 | | `POST /user/sign` / `GET /user/sign/count` | 签到 / 连续签到天数 |
 | | `GET /user/uv` | 当日 UV 统计 |
@@ -143,37 +158,43 @@ mvn spring-boot:run
 | | `GET /blog/of/follow`、`GET /blog/hot` | 关注流 / 热门 |
 | 评论 | `POST /blog-comments`、`GET /blog-comments/{blogId}` | 发表评论（支持回复） |
 | 关注 | `PUT /follow/{id}/{isFollow}`、`GET /follow/common/{id}` | 关注 / 共同关注 |
-| 上传 | `POST /upload/blog` | 图片上传 |
+| 上传 | `POST /upload/blog` | 图片上传（返回 `/blogs/x/y/uuid.png`） |
+| 静态 | `GET /imgs/**` | 上传目录的图片直出 |
 
 ## 项目结构
 
 ```
-xiangli/
-├── config/                     # 本地私有配置（gitignored，含 SMTP 凭据）
-└── src/main/
-    ├── java/com/xiangli/
-    │   ├── config/             # MVC、MyBatis-Plus、Redis、RabbitMQ 配置
-    │   ├── controller/         # 接口层
-    │   ├── service/impl/       # 业务实现（缓存、秒杀、登录、社交）
-    │   ├── mq/                 # MQ 生产者 / 消费者
-    │   ├── utils/              # CacheClient、RedisIdWorker、MailUtils 等
-    │   └── entity/dto/mapper/
-    └── resources/
-        ├── application.yaml    # 主配置（SMTP 留空）
-        ├── seckill.lua         # 秒杀原子脚本
-        └── db/xiangli.sql      # 建表与初始化数据
+hm-dianping/
+├── web/                        # 前端（Vue 3 + Vite + Vant 4）
+│   └── src/{api,components,router,stores,styles,utils,views}
+└── xiangli/
+    ├── config/                 # 本地私有配置（gitignored，含 SMTP 凭据）
+    ├── upload/imgs/            # 图片上传目录（gitignored）
+    └── src/main/
+        ├── java/com/xiangli/
+        │   ├── config/         # MVC（拦截器 / CORS / 静态资源）、MyBatis-Plus、Redis、RabbitMQ
+        │   ├── controller/     # 接口层
+        │   ├── service/impl/   # 业务实现（缓存、秒杀、登录、社交）
+        │   ├── mq/             # MQ 生产者 / 消费者
+        │   ├── utils/          # CacheClient、RedisIdWorker、MailUtils 等
+        │   └── entity/dto/mapper/
+        └── resources/
+            ├── application.yaml    # 主配置（SMTP 留空、上传目录）
+            ├── seckill.lua         # 秒杀原子脚本
+            └── db/xiangli.sql      # 建表与初始化数据
 ```
 
 ## 路线图
 
 - [x] 后端核心功能与性能优化（缓存体系 / 秒杀 / 限流 / 异步下单）
-- [ ] 前端界面重构
+- [x] 前端界面重构（Vue 3 + Vant 4，8 个页面覆盖全部接口）
 - [ ] 服务器部署上线
 
 ## 说明
 
 - 附近商铺等 GEO 接口需要 Redis 6.2+，低版本会因不支持 `GEOSEARCH` 而不可用。
 - `tb_user.phone` 为 `varchar(100)`，账号兼容邮箱与手机号两种形式。
+- 单条笔记详情 `/blog/{id}` 允许游客浏览，`/blog/of/**`、`/blog/likes/**` 仍需登录。
 - 本仓库不包含任何邮箱授权码 / 密码凭据，请勿将凭据提交到公开仓库。
 
 ## 常见问题

@@ -2,6 +2,7 @@ package com.xiangli.controller;
 
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.util.StrUtil;
 import com.xiangli.dto.LoginFormDTO;
 import com.xiangli.dto.Result;
 import com.xiangli.dto.UserDTO;
@@ -15,11 +16,13 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.concurrent.TimeUnit;
 
+import static com.xiangli.utils.RedisConstants.LOGIN_USER_KEY;
 import static com.xiangli.utils.RedisConstants.UV_KEY;
 
 /**
@@ -62,14 +65,16 @@ public class UserController {
         // TODO 实现登录功能
         return userService.login(loginForm, session);
 
-    }/**
-     * 登出功能
-     * @return 无
+    }    /**
+     * 登出功能：删除 Redis 中的登录态，token 立即失效
      */
     @PostMapping("/logout")
-    public Result logout(){
-        // TODO 实现登出功能
-        return Result.fail("功能未完成");
+    public Result logout(HttpServletRequest request) {
+        String token = request.getHeader("authorization");
+        if (StrUtil.isNotBlank(token)) {
+            stringRedisTemplate.delete(LOGIN_USER_KEY + token);
+        }
+        return Result.ok();
     }
 
     @GetMapping("/me")
@@ -122,10 +127,15 @@ public class UserController {
      */
     @GetMapping("/uv")
     public Result uv(){
+        // 0.未登录直接返回 0，避免空指针
+        UserDTO currentUser = UserHolder.getUser();
+        if (currentUser == null) {
+            return Result.ok(0);
+        }
         // 1.拼接当日UV的key：uv:yyyyMMdd
         String key = UV_KEY + LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         // 2.把当前访客加入HyperLogLog（同一用户重复访问自动去重）
-        Long userId = UserHolder.getUser().getId();
+        Long userId = currentUser.getId();
         stringRedisTemplate.opsForHyperLogLog().add(key, userId.toString());
         // 3.设置31天过期，避免历史UV数据无限堆积
         stringRedisTemplate.expire(key, 31, TimeUnit.DAYS);

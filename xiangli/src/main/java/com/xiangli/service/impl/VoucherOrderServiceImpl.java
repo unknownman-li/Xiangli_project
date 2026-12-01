@@ -23,6 +23,8 @@ import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.concurrent.TimeUnit;
 
+import static com.xiangli.utils.RedisConstants.SECKILL_STOCK_KEY;
+
 @Slf4j
 @Service
 public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, VoucherOrder> implements IVoucherOrderService {
@@ -56,11 +58,21 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
         }
         // 1.查券+判断秒杀时间（这步Lua做不了，放Java里）
         SeckillVoucher voucher = seckillVoucherService.getById(voucherId);
+        if (voucher == null) {
+            return Result.fail("优惠券不存在");
+        }
         if (voucher.getBeginTime().isAfter(LocalDateTime.now())) {
             return Result.fail("秒杀尚未开始！");
         }
         if (voucher.getEndTime().isBefore(LocalDateTime.now())) {
             return Result.fail("秒杀已经结束！");
+        }
+        // 1.5.兜底：Redis 重启或被清空后库存 key 会丢，Lua 里 tonumber(nil) 会直接抛错
+        //     这里按数据库库存回填一次，保证脚本拿到的一定是数字
+        String stockKey = SECKILL_STOCK_KEY + voucherId;
+        if (!Boolean.TRUE.equals(stringRedisTemplate.hasKey(stockKey))) {
+            stringRedisTemplate.opsForValue().setIfAbsent(stockKey, String.valueOf(voucher.getStock()));
+            log.warn("秒杀库存 key 缺失，已按数据库库存回填：{} = {}", stockKey, voucher.getStock());
         }
         // 2.执行Lua脚本：Redis原子判断库存+一人一单+扣库存
         //    返回1=库存不足，2=重复下单，0=成功
