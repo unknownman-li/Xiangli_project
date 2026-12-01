@@ -41,18 +41,22 @@ public class FollowServiceImpl extends ServiceImpl<FollowMapper, Follow> impleme
     public Result follow(Long followUserId, Boolean isFollow) {
        //1.获取登录用户
         Long userId= UserHolder.getUser().getId();
+        if (userId.equals(followUserId)) {
+            return Result.fail("不能关注自己");
+        }
         String key="follows"+userId;
         //2.判断到底是关注还是取关
        if(isFollow){
-           //关注
-           Follow follow=new Follow();
-           follow.setUserId(userId);
-           follow.setFollowUserId(followUserId);
-           boolean isSuccess= save(follow);
-           if(isSuccess){
-               //把关注用户的id放入redis 集合中，sadd userId followerUserID
-               stringRedisTemplate.opsForSet().add(key,followUserId.toString());
+           //关注：幂等，已关注过就不再插一条，否则关注列表会出现重复
+           Integer exists = query().eq("user_id", userId).eq("follow_user_id", followUserId).count();
+           if (exists == null || exists == 0) {
+               Follow follow=new Follow();
+               follow.setUserId(userId);
+               follow.setFollowUserId(followUserId);
+               save(follow);
            }
+           //把关注用户的id放入redis 集合中，sadd userId followerUserID
+           stringRedisTemplate.opsForSet().add(key,followUserId.toString());
        }else {
            //3取关，删除delete from tb_follow where user_id =? and follow_user_id=?
            boolean isSuccess= remove(new QueryWrapper<Follow>().eq("user_id",userId).eq("follow_user_id",followUserId));

@@ -4,14 +4,17 @@ import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.bean.copier.CopyOptions;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.xiangli.config.SmsProperties;
 import com.xiangli.dto.LoginFormDTO;
 import com.xiangli.dto.Result;
 import com.xiangli.dto.UserDTO;
 import com.xiangli.dto.UserProfileDTO;
+import com.xiangli.entity.Follow;
 import com.xiangli.entity.User;
 import com.xiangli.entity.UserInfo;
+import com.xiangli.mapper.FollowMapper;
 import com.xiangli.mapper.UserMapper;
 import com.xiangli.service.IUserInfoService;
 import com.xiangli.service.IUserService;
@@ -59,6 +62,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     private SmsProperties smsProperties;
     @Resource
     private IUserInfoService userInfoService;
+    @Resource
+    private FollowMapper followMapper;
 
     @Override
     public Result sendCode(String account, HttpSession session) {
@@ -300,5 +305,21 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
         //3.返回更新后的用户信息，调用方据此刷新登录态缓存
         return Result.ok(BeanUtil.copyProperties(getById(userId), UserDTO.class));
+    }
+
+    @Override
+    public UserInfo queryUserInfo(Long userId) {
+        UserInfo info = userInfoService.getById(userId);
+        if (info == null) {
+            info = new UserInfo();
+            info.setUserId(userId);
+        }
+        // tb_user_info 的 fans / followee 是冗余列，follow() 从来没维护过，
+        // 直接按 tb_follow 现算，既不会漂移，也能把历史数据一起纠正过来
+        info.setFollowee(followMapper.selectCount(
+                new QueryWrapper<Follow>().eq("user_id", userId)));
+        info.setFans(followMapper.selectCount(
+                new QueryWrapper<Follow>().eq("follow_user_id", userId)));
+        return info;
     }
 }

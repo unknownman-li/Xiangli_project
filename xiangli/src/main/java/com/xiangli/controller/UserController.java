@@ -9,7 +9,6 @@ import com.xiangli.dto.UserDTO;
 import com.xiangli.dto.UserProfileDTO;
 import com.xiangli.entity.User;
 import com.xiangli.entity.UserInfo;
-import com.xiangli.service.IUserInfoService;
 import com.xiangli.service.IUserService;
 import com.xiangli.utils.UserHolder;
 import lombok.extern.slf4j.Slf4j;
@@ -43,9 +42,6 @@ public class UserController {
 
     @Resource
     private IUserService userService;
-
-    @Resource
-    private IUserInfoService userInfoService;
 
     @Resource
     private StringRedisTemplate stringRedisTemplate;
@@ -120,15 +116,10 @@ public class UserController {
 
     @GetMapping("/info/{id}")
     public Result info(@PathVariable("id") Long userId){
-        // 查询详情
-        UserInfo info = userInfoService.getById(userId);
-        if (info == null) {
-            // 没有详情，应该是第一次查看详情
-            return Result.ok();
-        }
+        // 详情 + 实时统计的关注/粉丝数（tb_user_info 里的冗余列没人维护）
+        UserInfo info = userService.queryUserInfo(userId);
         info.setCreateTime(null);
         info.setUpdateTime(null);
-        // 返回
         return Result.ok(info);
     }
 

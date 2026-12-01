@@ -261,6 +261,7 @@ Xiangli_front/
 - 附近商铺等 GEO 接口需要 Redis 6.2+，低版本会因不支持 `GEOSEARCH` 而不可用。
 - `tb_user.phone` 为 `varchar(100)`，账号兼容邮箱与手机号两种形式。
 - 手机号登录未接入真实短信网关：验证码只打印到后端日志，并在 `xiangli.sms.expose-code=true` 时随接口响应返回，方便本地自测。**生产环境必须置为 `false`**，否则知道手机号就能直接登录。接入真实网关只需替换 `SmsSender.send()` 的实现。
+- 关注数与粉丝数由 `GET /user/info/{id}` 按 `tb_follow` 实时统计。`tb_user_info` 里的 `fans` / `followee` 是历史遗留的冗余列，已不参与计算，避免计数漂移。
 - 单条笔记详情 `/blog/{id}` 允许游客浏览，`/blog/of/**`、`/blog/likes/**` 仍需登录。
 - 本仓库不包含任何邮箱授权码 / 密码凭据，请勿将凭据提交到公开仓库。
 - 分类图标与笔记封面随代码分发，放在 `xiangli/src/main/resources/static/imgs/`，后端 `/imgs/**` 会先找上传目录、找不到再回落到 classpath，因此新克隆的仓库不用手工补图。来源与许可见 [`web/README.md`](web/README.md)。
