@@ -48,10 +48,15 @@ public class MvcConfig implements WebMvcConfigurer {
     /**
      * 把上传目录挂到 /imgs/**，前端用 <img src="/imgs/blogs/x/y/z.png"> 直接取图。
      * 开发期不必额外起 Nginx，生产期 Nginx 也可以直接指向同一个目录。
+     * <p>
+     * 第二个 location 是随代码分发的种子资源（分类图标等）：上传目录里没有的文件
+     * 会回落到 classpath，这样新克隆的仓库不用手工补图也能正常显示。
      */
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        registry.addResourceHandler("/imgs/**").addResourceLocations(uploadProperties.resourceLocation());
+        registry.addResourceHandler("/imgs/**")
+                .addResourceLocations(uploadProperties.resourceLocation())
+                .addResourceLocations("classpath:/static/imgs/");
     }
 
     /**

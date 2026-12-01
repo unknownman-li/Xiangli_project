@@ -5,7 +5,7 @@
 ```
 浏览器 ──► Nginx :80 ──┬─► /            静态文件（web/dist）
                        ├─► /api/**  ────► Spring Boot :8081
-                       └─► /imgs/** ────► 上传目录（与后端同一路径）
+                       └─► /imgs/** ────► 上传目录，缺失时回落到后端 :8081
 ```
 
 ## 一、服务器准备
@@ -34,7 +34,7 @@ scp deploy/xiangli.service root@host:/etc/systemd/system/
 ssh root@host 'systemctl daemon-reload && systemctl enable --now xiangli'
 ```
 
-`application.yaml` 里把 `xiangli.upload.dir` 指向 `/var/www/xiangli-upload/imgs`（绝对路径），这样 Nginx 的 `alias` 和后端写的是同一份文件。
+`application.yaml` 里把 `xiangli.upload.dir` 指向 `/var/www/xiangli-upload/imgs`（绝对路径），这样 Nginx 的 `root` 和后端写的是同一份文件。
 
 ## 三、前端
 
@@ -91,7 +91,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://host/sw.js
 先看 `proxy_pass` 结尾有没有 `/`：`http://127.0.0.1:8081/` 才会去掉 `/api` 前缀；再看 `systemctl status xiangli`。
 
 **上传图片 404**
-`/imgs/` 的 `alias` 路径必须以 `/` 结尾，且和 `xiangli.upload.dir` 完全一致；检查目录权限是否给了运行用户。
+`/imgs/` 用 `root /var/www/xiangli-upload`（`$uri` 自带 `/imgs/` 前缀，不要用 `alias` + `try_files`，容易拼错路径）；确认它和 `xiangli.upload.dir` 指向同一目录，且权限给了运行用户。分类图标这类随 jar 分发的种子资源走 `try_files` 回落到后端，后端 8081 不通时它们也会 404。
 
 **更新后页面还是旧的**
 `index.html` 与 `sw.js` 都要 `Cache-Control: no-cache`（配置里已加），必要时提升 SW 的 `VERSION`。

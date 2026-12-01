@@ -111,12 +111,18 @@ npm run preview      # 本地起生产构建（含 PWA），已配好 /api 与 /
 
 > 发布新版本时，如果改了缓存策略，记得把 `sw.js` 顶部的 `VERSION` 加一。
 
-## 待补充资源
+## 静态资源
 
-分类图标在数据库里存的是 `/types/ms.png` 这类路径，原资源随旧 Nginx 目录一起丢失。把 10 个图标放到后端上传目录即可：
+分类图标（`/types/*.png`）和笔记封面（`/imgs/blogs/**`）都随代码分发，放在后端 `xiangli/src/main/resources/static/imgs/`，通过 `/imgs/**` 暴露。后端 `MvcConfig` 为这个路径配了两个 location：
 
-```
-xiangli/upload/imgs/types/{ms,KTV,lrmf,jsyd,amzl,spa,qzyl,jiuba,hpg,mjmj}.png
-```
+1. `xiangli.upload.dir`（运行时上传目录，优先）
+2. `classpath:/static/imgs/`（随 jar 分发的种子资源，兜底）
 
-未放图标时，首页分类会自动退化成文字首字，不影响使用。
+所以新克隆的仓库不用手工补图就能正常显示；用户上传的图片仍然写在上传目录，不会被提交进 git。
+
+| 资源 | 来源 | 许可 |
+| --- | --- | --- |
+| 分类图标 | [Iconify](https://iconify.design) 的 Material Design Icons 集（`mdi:*`） | Apache 2.0 |
+| 笔记封面 | [Lorem Picsum](https://picsum.photos)（原图随旧 Nginx 目录丢失，用真实照片占位） | Unsplash License |
+
+图标渲染成品牌色 `#E4572E` 的 96×96 透明 PNG，前端按 26×26 显示。要换图形，改 `mdi` 图标名重新生成即可；要换品牌色，改 `--xl-primary` 后同步重渲染。

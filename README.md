@@ -258,7 +258,7 @@ Xiangli_front/
 - `tb_user.phone` 为 `varchar(100)`，账号兼容邮箱与手机号两种形式。
 - 单条笔记详情 `/blog/{id}` 允许游客浏览，`/blog/of/**`、`/blog/likes/**` 仍需登录。
 - 本仓库不包含任何邮箱授权码 / 密码凭据，请勿将凭据提交到公开仓库。
-- 分类图标（`/types/*.png`）原资源已丢失，未放置时首页自动退化为文字首字，不影响使用。补齐方式见 [`web/README.md`](web/README.md)。
+- 分类图标与笔记封面随代码分发，放在 `xiangli/src/main/resources/static/imgs/`，后端 `/imgs/**` 会先找上传目录、找不到再回落到 classpath，因此新克隆的仓库不用手工补图。来源与许可见 [`web/README.md`](web/README.md)。
 
 ## 常见问题
 
